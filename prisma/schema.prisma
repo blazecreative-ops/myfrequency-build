@@ -1,0 +1,241 @@
+// My Frequency — Phase 1 schema
+// Direct-to-fan music store: artists, releases, editions, orders, owned fan relationships.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ── Accounts ────────────────────────────────────────────────────────────
+// Single User table; role gates which surfaces are visible.
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  password  String   // plaintext for MVP only — replace with hashed creds before launch
+  role      Role     @default(FAN)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  artist         Artist?
+  fan            Fan?
+}
+
+enum Role {
+  ARTIST
+  FAN
+}
+
+// ── Artist profile ──────────────────────────────────────────────────────
+// One artist row per User with role=ARTIST. Houses the public-facing identity.
+model Artist {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stageName   String
+  bio         String?
+  payoutSplit Int      @default(90) // percent the artist keeps per sale
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  releases    Release[]
+  fanLinks    FanArtistLink[]
+}
+
+// ── Fan profile ─────────────────────────────────────────────────────────
+// Light profile — the heavy stuff lives in FanArtistLink (per-artist relationship).
+model Fan {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders    Order[]
+  fanLinks  FanArtistLink[]
+}
+
+// ── The owned fan relationship ──────────────────────────────────────────
+// Every purchase creates/updates one of these. This is the artist's audience —
+// exportable, never quietly walled off. PRD §4.3.
+model FanArtistLink {
+  id        String   @id @default(cuid())
+  artistId  String
+  fanId     String
+  artist    Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  fan       Fan      @relation(fields: [fanId], references: [id], onDelete: Cascade)
+  email     String   // denormalized snapshot for export, so artists can reach fans even if Fan.user.email changes
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  status    FanStatus?
+  orders    Order[]
+
+  @@unique([artistId, fanId])
+}
+
+// ── Frequency economy (Phase 2 readiness, written now) ──────────────────
+// Two fields, one row per (fan, artist):
+//   balance  — spendable Frequency (spent on perks in Phase 2)
+//   standing — lifetime total, never spent, sets the tier
+// PRD §5.1 / §5.2. Standing is per-artist by design — your standing with one
+// artist is independent of any other.
+model FanStatus {
+  id        String   @id @default(cuid())
+  linkId    String   @unique
+  link      FanArtistLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+  balance   Int      @default(0)
+  standing  Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+// ── Releases ────────────────────────────────────────────────────────────
+// A release is a bundle, not a track. PRD §4.1.
+model Release {
+  id          String   @id @default(cuid())
+  artistId    String
+  artist      Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  title       String
+  slug        String   @unique
+  description String?
+  coverUrl    String?
+  // The 2:1 cinematic frame is the signature view. We keep separate "video still"
+  // and "cover art" backgrounds so the player can toggle between them like the prototype.
+  videoStill  String?  // CSS gradient or image URL for the video still
+  artStill    String?  // CSS gradient or image URL for the cover art still
+  durationSec Int      @default(222) // total runtime for the scrubber preview
+  premiereLive Boolean @default(false) // PRD §4.4 — Phase 2 will wire this to Durable Objects
+  publishedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  editions    Edition[]
+  mediaItems  MediaItem[]
+  orders      Order[]
+  coverArtJobs CoverArtJob[]
+}
+
+// ── Cover-art generation jobs (PRD §8) ──────────────────────────────────
+// A job is one generation request: the artist's vibe + controls → a set of
+// generated options → the chosen one (if any). The chosen option is wired
+// into Release.coverUrl + Release.artStill when the artist pushes it.
+model CoverArtJob {
+  id         String   @id @default(cuid())
+  releaseId  String
+  release    Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  artistId   String
+  // Free-text vibe from the artist ("golden hour on a coastal highway, 35mm")
+  vibe       String
+  // Structured controls — JSON string. See lib/cover-art.ts for shape.
+  controls   String
+  // The fully-assembled prompt sent to the provider (after preset layering).
+  prompt     String
+  // Provider + model used for this job, so we can compare providers.
+  provider   String   @default("zai")
+  status     CoverArtJobStatus @default(PENDING)
+  // JSON array of generated option URLs/base64s. Empty until SUCCEEDED.
+  outputs    String   @default("[]")
+  // Index into outputs[] of the option the artist picked. Null until chosen.
+  chosenIndex Int?
+  // When chosen, we copy the asset URL onto Release.coverUrl + artStill.
+  // Set true once pushed so we don't double-write.
+  pushed     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([artistId, createdAt])
+  @@index([releaseId])
+}
+
+enum CoverArtJobStatus {
+  PENDING
+  GENERATING
+  SUCCEEDED
+  FAILED
+}
+
+// Typed media inside a release. PRD §4.1: "each release contains one or more
+// media items, each typed (audio / video / image)."
+model MediaItem {
+  id        String   @id @default(cuid())
+  releaseId String
+  release   Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  type      MediaType
+  title     String
+  url       String?  // optional — for MVP we render placeholder stills
+  ordinal   Int      @default(0)
+  // Which editions unlock this item. Comma-separated edition slugs (e.g. "release,cut,dub").
+  // Item is visible at the lowest edition that includes it.
+  unlockFrom String  @default("release")
+  createdAt DateTime @default(now())
+
+  @@index([releaseId, ordinal])
+}
+
+enum MediaType {
+  AUDIO
+  VIDEO
+  IMAGE
+}
+
+// Tiered editions & windowing. PRD §4.2.
+model Edition {
+  id          String   @id @default(cuid())
+  releaseId   String
+  release     Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  slug        String   // e.g. "release", "cut", "dub"
+  code        String   // e.g. "ED. 01 — open"
+  name        String   // e.g. "The Release"
+  description String
+  priceCents  Int      // fixed price (cents). For PWYW editions, this is the floor.
+  pwyw        Boolean  @default(false)
+  limited     Boolean  @default(false)
+  limitQty    Int?
+  claimedQty  Int      @default(0)
+  ordinal     Int      @default(0)
+  // Frequency earned by buying this edition. PRD §5.3 draft values.
+  frequencyAward Int   @default(0)
+  createdAt   DateTime @default(now())
+
+  orders      Order[]
+
+  @@unique([releaseId, slug])
+  @@index([releaseId, ordinal])
+}
+
+// ── Orders ──────────────────────────────────────────────────────────────
+// Mock Stripe checkout for MVP. The shape mirrors what a real Stripe webhook
+// would write: line items, amounts in cents, status lifecycle.
+model Order {
+  id          String      @id @default(cuid())
+  fanId       String?
+  fan         Fan?        @relation(fields: [fanId], references: [id])
+  artistId    String
+  releaseId   String
+  release     Release     @relation(fields: [releaseId], references: [id])
+  editionId   String
+  edition     Edition     @relation(fields: [editionId], references: [id])
+  fanLinkId   String?
+  fanLink     FanArtistLink? @relation(fields: [fanLinkId], references: [id])
+  amountCents Int         // what the fan actually paid
+  artistCents Int         // artistCents = round(amountCents * payoutSplit / 100)
+  platformCents Int
+  status      OrderStatus @default(PENDING)
+  stripeSessionId String? // would be the real Stripe Checkout Session ID
+  email       String      // captured at checkout — used for fan export
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([artistId, createdAt])
+  @@index([fanId])
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  REFUNDED
+}

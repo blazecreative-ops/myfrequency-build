@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release — cinematic object prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --base:#1a1613;
+    --panel:#221c18;
+    --panel-2:#2a221c;
+    --bone:#efe7d8;
+    --dim:#b0a290;
+    --faint:#7d7264;
+    --gold:#e8a23d;
+    --clay:#b5553a;
+    --line:rgba(239,231,216,.13);
+    --line-soft:rgba(239,231,216,.07);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    background:var(--base);
+    color:var(--bone);
+    font-family:"Inter",system-ui,sans-serif;
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+    position:relative;
+    overflow-x:hidden;
+  }
+  /* 35mm grain */
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:9999;opacity:.05;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+
+  /* ── top bar ── */
+  .top{display:flex;align-items:center;justify-content:space-between;padding:22px 0;border-bottom:1px solid var(--line-soft)}
+  .mark{display:flex;align-items:center;gap:11px}
+  .glyph{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--gold);position:relative}
+  .glyph::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--gold);clip-path:inset(0 50% 0 0)}
+  .mark .name{font-family:"Space Mono",monospace;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
+  .premiere{display:flex;align-items:center;gap:8px;font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 0 rgba(232,162,61,.6);animation:pulse 2.4s ease-out infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(232,162,61,.5)}70%{box-shadow:0 0 0 7px rgba(232,162,61,0)}100%{box-shadow:0 0 0 0 rgba(232,162,61,0)}}
+
+  /* ── hero frame (signature) ── */
+  .hero{padding:40px 0 0}
+  .eyebrow{font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--faint);margin-bottom:18px}
+  .frame{position:relative;width:100%;aspect-ratio:2/1;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:#000}
+  .still{position:absolute;inset:0;transition:opacity .5s ease}
+  .still.video{background:
+     radial-gradient(120% 90% at 72% 18%, rgba(240,180,90,.55), transparent 55%),
+     radial-gradient(140% 120% at 30% 100%, rgba(181,85,58,.5), transparent 60%),
+     linear-gradient(165deg,#3a2a1c,#160f0a)}
+  .still.art{background:
+     radial-gradient(90% 90% at 50% 40%, rgba(232,162,61,.3), transparent 60%),
+     linear-gradient(180deg,#241a12,#120c08);opacity:0;pointer-events:none}
+  .still.art .arttitle{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px}
+  .still.art .arttitle span{font-family:"Anton",sans-serif;font-size:clamp(34px,7vw,72px);letter-spacing:.04em;color:var(--bone);opacity:.92;text-transform:uppercase;line-height:.95}
+  .grain-v{position:absolute;inset:0;pointer-events:none;opacity:.4;mix-blend-mode:soft-light;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E")}
+  .play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:74px;height:74px;border-radius:50%;
+    border:1.5px solid rgba(239,231,216,.7);background:rgba(20,16,12,.32);backdrop-filter:blur(3px);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;transition:transform .25s ease,border-color .25s ease,background .25s ease}
+  .play:hover{transform:translate(-50%,-50%) scale(1.06);border-color:var(--gold)}
+  .play svg{width:26px;height:26px;fill:var(--bone);margin-left:4px}
+  .play.playing svg{margin-left:0}
+  .own-stamp{position:absolute;right:16px;top:16px;font-family:"Space Mono",monospace;font-size:10px;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--bone);border:1px solid rgba(239,231,216,.4);border-radius:3px;padding:5px 9px;background:rgba(20,16,12,.4);backdrop-filter:blur(2px)}
+  .own-stamp b{color:var(--gold);font-weight:700}
+
+  /* scrubber */
+  .scrub{position:absolute;left:0;right:0;bottom:0;padding:14px 16px;display:flex;align-items:center;gap:12px;
+    background:linear-gradient(0deg,rgba(15,11,8,.85),transparent)}
+  .tc{font-family:"Space Mono",monospace;font-size:11px;color:var(--dim);min-width:42px}
+  .bar{flex:1;height:3px;border-radius:2px;background:rgba(239,231,216,.2);position:relative;overflow:hidden}
+  .bar .fill{position:absolute;left:0;top:0;bottom:0;width:0%;background:var(--gold);transition:width .2s linear}
+
+  /* view toggle */
+  .views{display:flex;gap:6px;margin-top:16px}
+  .views button{font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--dim);background:none;border:1px solid var(--line);border-radius:4px;padding:8px 14px;cursor:pointer;transition:all .2s ease}
+  .views button[aria-pressed="true"]{color:var(--base);background:var(--bone);border-color:var(--bone)}
+  .views button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+  /* ── meta ── */
+  .meta{display:grid;grid-template-columns:1.4fr 1fr;gap:40px;padding:44px 0 12px;align-items:end}
+  .artist{font-family:"Space Mono",monospace;font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);margin-bottom:10px}
+  .title{font-family:"Anton",sans-serif;font-size:clamp(48px,9vw,92px);line-height:.9;text-transform:uppercase;letter-spacing:.01em}
+  .bundle{border-left:1px solid var(--line);padding-left:24px}
+  .bundle h3{font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint);margin-bottom:14px;font-weight:400}
+  .bundle ul{list-style:none}
+  .bundle li{display:flex;align-items:baseline;gap:10px;padding:6px 0;font-size:14.5px;color:var(--bone)}
+  .bundle li .ck{color:var(--gold);font-size:12px}
+  .bundle li.locked{color:var(--faint)}
+  .bundle li.locked .ck{color:var(--faint)}
+
+  /* ── editions ── */
+  .editions{padding:36px 0 0}
+  .editions > .eyebrow{margin-bottom:20px}
+  .tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .tier{position:relative;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:20px 18px 22px;cursor:pointer;
+    transition:border-color .2s ease,background .2s ease,transform .2s ease;color:inherit;font:inherit;display:flex;flex-direction:column;gap:12px}
+  .tier:hover{transform:translateY(-2px);border-color:rgba(239,231,216,.28)}
+  .tier[aria-pressed="true"]{border-color:var(--gold);background:var(--panel-2)}
+  .tier:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .tier .code{font-family:"Space Mono",monospace;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+  .tier .tname{font-family:"Anton",sans-serif;font-size:26px;text-transform:uppercase;letter-spacing:.02em;line-height:1}
+  .tier .price{font-family:"Space Mono",monospace;font-size:15px;color:var(--gold)}
+  .tier .price small{color:var(--dim);font-size:11px}
+  .tier .desc{font-size:13px;color:var(--dim);line-height:1.5}
+  .tier .limited{font-family:"Space Mono",monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--clay)}
+  .tier .badge{position:absolute;top:-9px;right:14px;font-family:"Space Mono",monospace;font-size:9px;letter-spacing:.14em;text-transform:uppercase;
+    background:var(--gold);color:var(--base);padding:3px 8px;border-radius:3px;font-weight:700}
+
+  /* ── pwyw + own bar ── */
+  .checkout{margin-top:26px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:22px 24px;
+    display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+  .pwyw{display:none;align-items:center;gap:12px}
+  .pwyw.show{display:flex}
+  .pwyw label{font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+  .pwyw .inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--base)}
+  .pwyw .inp span{padding:0 4px 0 12px;color:var(--dim);font-family:"Space Mono",monospace}
+  .pwyw input{width:74px;background:none;border:none;color:var(--bone);font-family:"Space Mono",monospace;font-size:17px;padding:10px 12px 10px 2px}
+  .pwyw input:focus{outline:none}
+  .pwyw .floor{font-size:11px;color:var(--faint)}
+  .summary{flex:1;min-width:200px}
+  .summary .line{font-size:13px;color:var(--dim)}
+  .summary .line b{color:var(--bone)}
+  .summary .split{font-size:12px;color:var(--faint);margin-top:3px}
+  .summary .split b{color:var(--gold);font-weight:600}
+  .own{margin-left:auto;display:flex;align-items:center;gap:16px}
+  .own .total{font-family:"Space Mono",monospace;font-size:15px;color:var(--bone)}
+  .cta{font-family:"Inter",sans-serif;font-weight:600;font-size:15px;letter-spacing:.01em;color:var(--base);background:var(--gold);
+    border:none;border-radius:6px;padding:14px 26px;cursor:pointer;transition:transform .15s ease,background .2s ease;white-space:nowrap}
+  .cta:hover{transform:translateY(-1px);background:#f2b052}
+  .cta:focus-visible{outline:2px solid var(--bone);outline-offset:2px}
+
+  /* ── bridge ── */
+  .bridge{margin-top:14px;border:1px dashed rgba(232,162,61,.4);border-radius:8px;padding:16px 20px;display:none;align-items:center;gap:14px;
+    background:rgba(232,162,61,.05)}
+  .bridge.show{display:flex}
+  .bridge .arrow{font-family:"Space Mono",monospace;color:var(--gold);font-size:18px}
+  .bridge p{font-size:13.5px;color:var(--bone)}
+  .bridge p b{color:var(--gold)}
+  .bridge p span{color:var(--dim)}
+
+  /* footer */
+  .foot{padding:40px 0 60px;margin-top:40px;border-top:1px solid var(--line-soft);
+    display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+  .foot .cat{font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+  .foot .own-note{font-size:12.5px;color:var(--dim)}
+  .foot .own-note b{color:var(--bone)}
+
+  @media (max-width:760px){
+    .meta{grid-template-columns:1fr;gap:24px}
+    .bundle{border-left:none;padding-left:0;border-top:1px solid var(--line);padding-top:20px}
+    .tiers{grid-template-columns:1fr}
+    .checkout{flex-direction:column;align-items:stretch}
+    .own{margin-left:0;justify-content:space-between}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{animation:none!important;transition:none!important}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="mark"><span class="glyph" aria-hidden="true"></span><span class="name">direct&nbsp;to&nbsp;fan&nbsp;· working title</span></div>
+    <div class="premiere"><span class="dot" aria-hidden="true"></span>premiere · live now</div>
+  </header>
+
+  <section class="hero">
+    <p class="eyebrow">New release / one cinematic object</p>
+    <div class="frame">
+      <div class="still video" id="still-video"></div>
+      <div class="still art" id="still-art"><div class="arttitle"><span>Goldenhour</span></div></div>
+      <div class="grain-v" aria-hidden="true"></div>
+      <button class="play" id="play" aria-label="Play release">
+        <svg id="play-icon" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <div class="own-stamp">you <b>own</b> this · not a stream</div>
+      <div class="scrub">
+        <span class="tc" id="tc-cur">0:00</span>
+        <div class="bar"><div class="fill" id="fill"></div></div>
+        <span class="tc" id="tc-tot">3:42</span>
+      </div>
+    </div>
+    <div class="views" role="group" aria-label="Switch view">
+      <button id="v-video" aria-pressed="true">▶ video</button>
+      <button id="v-art" aria-pressed="false">◼ cover art</button>
+    </div>
+  </section>
+
+  <section class="meta">
+    <div>
+      <p class="artist">Selah Royale</p>
+      <h1 class="title">Goldenhour</h1>
+    </div>
+    <div class="bundle">
+      <h3>In this release</h3>
+      <ul id="bundle-list">
+        <li><span class="ck">✦</span> The single — lossless audio</li>
+        <li><span class="ck">✦</span> Official video — 2:1, shot on location</li>
+        <li class="locked" data-from="cut"><span class="ck">✦</span> Extended cut + cover art file</li>
+        <li class="locked" data-from="cut"><span class="ck">✦</span> Behind-the-scenes reel</li>
+        <li class="locked" data-from="dub"><span class="ck">✦</span> Full stems + your name in the credits</li>
+        <li class="locked" data-from="dub"><span class="ck">✦</span> 48-hour early access</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="editions">
+    <p class="eyebrow">Choose your edition</p>
+    <div class="tiers" role="group" aria-label="Editions">
+      <button class="tier" data-tier="release" aria-pressed="true">
+        <span class="code">ED. 01 — open</span>
+        <span class="tname">The Release</span>
+        <span class="price" id="p-release">pay what you want <small>· $7 floor</small></span>
+        <span class="desc">The single and the official video. Yours to keep, download, and play anywhere.</span>
+      </button>
+      <button class="tier" data-tier="cut" aria-pressed="false">
+        <span class="code">ED. 02 — deluxe</span>
+        <span class="tname">Director's Cut</span>
+        <span class="price">$18</span>
+        <span class="desc">Everything above, plus the extended cut, the cover art file, and a behind-the-scenes reel.</span>
+      </button>
+      <button class="tier" data-tier="dub" aria-pressed="false">
+        <span class="badge">1 of 100</span>
+        <span class="code">ED. 03 — collector</span>
+        <span class="tname">Dubplate</span>
+        <span class="price">$45</span>
+        <span class="desc">The whole object, full stems, your name in the credits, and 48-hour early access.</span>
+        <span class="limited">37 of 100 claimed</span>
+      </button>
+    </div>
+
+    <div class="checkout">
+      <div class="pwyw show" id="pwyw">
+        <label for="amt">name your price</label>
+        <div class="inp"><span>$</span><input id="amt" type="number" min="7" step="1" value="12" inputmode="numeric"></div>
+        <span class="floor">$7 minimum</span>
+      </div>
+      <div class="summary">
+        <p class="line"><b id="sum-name">The Release</b> — <span id="sum-what">single + official video</span></p>
+        <p class="split"><b id="sum-artist">$10.80</b> goes straight to Selah Royale · always shown, paid fast</p>
+      </div>
+      <div class="own">
+        <span class="total" id="total">$12.00</span>
+        <button class="cta" id="cta">Own it</button>
+      </div>
+    </div>
+
+    <div class="bridge" id="bridge">
+      <span class="arrow" aria-hidden="true">→</span>
+      <p><b>This moves you into the Inner Circle.</b> <span>Collector editions raise your standing with this artist — and open the door to the Vault, where the videos, films, and one-of-one drops live.</span></p>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span class="cat">REEL // 001 · pressed direct to fan</span>
+    <span class="own-note">Selah keeps the master, the fanbase, and <b>90% of every sale</b>.</span>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  var tiers={
+    release:{name:"The Release", what:"single + official video", pwyw:true, price:12, floor:7},
+    cut:{name:"Director's Cut", what:"single, video, extended cut, art + BTS", pwyw:false, price:18},
+    dub:{name:"Dubplate", what:"the whole object + stems, credits, early access", pwyw:false, price:45}
+  };
+  var current="release";
+
+  var amt=document.getElementById("amt");
+  var pwyw=document.getElementById("pwyw");
+  var total=document.getElementById("total");
+  var sumName=document.getElementById("sum-name");
+  var sumWhat=document.getElementById("sum-what");
+  var sumArtist=document.getElementById("sum-artist");
+  var bridge=document.getElementById("bridge");
+
+  function price(){
+    var t=tiers[current];
+    if(t.pwyw){var v=parseFloat(amt.value);if(isNaN(v)||v<t.floor)v=t.floor;return v;}
+    return t.price;
+  }
+  function money(n){return "$"+n.toFixed(2);}
+
+  function render(){
+    var t=tiers[current];
+    var p=price();
+    total.textContent=money(p);
+    sumName.textContent=t.name;
+    sumWhat.textContent=t.what;
+    sumArtist.textContent=money(p*0.9);
+    pwyw.classList.toggle("show",t.pwyw);
+    bridge.classList.toggle("show",current==="dub");
+    // bundle unlock state
+    document.querySelectorAll("#bundle-list li.locked, #bundle-list li").forEach(function(li){
+      var from=li.getAttribute("data-from");
+      if(!from)return;
+      var unlocked=(from==="cut"&&(current==="cut"||current==="dub"))||(from==="dub"&&current==="dub");
+      li.classList.toggle("locked",!unlocked);
+    });
+  }
+
+  document.querySelectorAll(".tier").forEach(function(btn){
+    btn.addEventListener("click",function(){
+      current=btn.getAttribute("data-tier");
+      document.querySelectorAll(".tier").forEach(function(b){b.setAttribute("aria-pressed", b===btn?"true":"false");});
+      if(tiers[current].pwyw && (parseFloat(amt.value)<tiers[current].floor||isNaN(parseFloat(amt.value)))) amt.value=12;
+      render();
+    });
+  });
+  amt.addEventListener("input",render);
+  amt.addEventListener("blur",function(){if(parseFloat(amt.value)<tiers.release.floor||isNaN(parseFloat(amt.value)))amt.value=tiers.release.floor;render();});
+
+  document.getElementById("cta").addEventListener("click",function(){
+    this.textContent="✦ Owned — it's yours";
+    var self=this;setTimeout(function(){self.textContent="Own it";},1900);
+  });
+
+  // view toggle
+  var sv=document.getElementById("still-video"), sa=document.getElementById("still-art");
+  var vv=document.getElementById("v-video"), va=document.getElementById("v-art");
+  function view(isVideo){
+    sv.style.opacity=isVideo?"1":"0";
+    sa.style.opacity=isVideo?"0":"1";
+    vv.setAttribute("aria-pressed",isVideo?"true":"false");
+    va.setAttribute("aria-pressed",isVideo?"false":"true");
+  }
+  vv.addEventListener("click",function(){view(true);});
+  va.addEventListener("click",function(){view(false);});
+
+  // play / scrubber
+  var playing=false,t=0,total_s=222,timer=null;
+  var icon=document.getElementById("play-icon"),playBtn=document.getElementById("play");
+  var fill=document.getElementById("fill"),cur=document.getElementById("tc-cur");
+  function fmt(s){var m=Math.floor(s/60);var r=Math.floor(s%60);return m+":"+(r<10?"0":"")+r;}
+  function tick(){t+=1;if(t>=total_s){t=total_s;toggle();}fill.style.width=(t/total_s*100)+"%";cur.textContent=fmt(t);}
+  function toggle(){
+    playing=!playing;
+    playBtn.classList.toggle("playing",playing);
+    icon.innerHTML=playing?'<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>';
+    playBtn.setAttribute("aria-label",playing?"Pause release":"Play release");
+    if(playing){timer=setInterval(tick,1000);}else{clearInterval(timer);}
+  }
+  playBtn.addEventListener("click",toggle);
+
+  render();
+})();
+</script>
+</body>
+</html>

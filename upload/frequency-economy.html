@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frequency — the economy, playable</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --base:#1a1613;--panel:#221c18;--panel-2:#2a221c;
+    --bone:#efe7d8;--dim:#b0a290;--faint:#7d7264;
+    --gold:#e8a23d;--clay:#b5553a;
+    --line:rgba(239,231,216,.13);--line-soft:rgba(239,231,216,.07);
+    --green:#9bbf6a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--base);color:var(--bone);font-family:"Inter",system-ui,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased;min-height:100vh;position:relative;overflow-x:hidden}
+  body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:9999;opacity:.05;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px 70px}
+
+  .top{display:flex;align-items:center;justify-content:space-between;padding:20px 0;border-bottom:1px solid var(--line-soft)}
+  .mark{display:flex;align-items:center;gap:11px}
+  .glyph{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--gold);position:relative}
+  .glyph::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--gold);clip-path:inset(0 50% 0 0)}
+  .mark .name{font-family:"Space Mono",monospace;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
+  .reset{font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);background:none;border:1px solid var(--line);border-radius:5px;padding:7px 12px;cursor:pointer;transition:color .2s,border-color .2s}
+  .reset:hover{color:var(--bone);border-color:var(--dim)}
+
+  /* standing panel */
+  .standing{padding:34px 0 26px;border-bottom:1px solid var(--line-soft)}
+  .standing .eyebrow{font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);margin-bottom:8px}
+  .standing .head{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;margin-bottom:22px}
+  .standing .artist{font-family:"Anton",sans-serif;font-size:clamp(30px,5vw,46px);text-transform:uppercase;letter-spacing:.02em;line-height:1}
+  .standing .artist small{display:block;font-family:"Inter";font-size:13px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--dim);margin-top:6px}
+  .balance{text-align:right}
+  .balance .num{font-family:"Anton",sans-serif;font-size:clamp(34px,6vw,54px);color:var(--gold);line-height:1;transition:transform .25s ease}
+  .balance .num.bump{transform:scale(1.12)}
+  .balance .lbl{font-family:"Space Mono",monospace;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin-top:4px}
+
+  .ladder{position:relative;margin-top:8px}
+  .track{height:5px;border-radius:3px;background:rgba(239,231,216,.12);position:relative;overflow:hidden}
+  .track .fill{position:absolute;left:0;top:0;bottom:0;width:0%;background:linear-gradient(90deg,var(--clay),var(--gold));transition:width .55s cubic-bezier(.4,0,.2,1)}
+  .marks{display:flex;justify-content:space-between;margin-top:12px}
+  .mk{display:flex;flex-direction:column;align-items:flex-start;flex:1}
+  .mk:nth-child(2){align-items:center}.mk:nth-child(3){align-items:center}.mk:last-child{align-items:flex-end}
+  .mk .t{font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);transition:color .3s}
+  .mk .t.on{color:var(--gold)}
+  .mk .v{font-family:"Space Mono",monospace;font-size:10px;color:var(--faint);margin-top:2px}
+  .mk .t.cur{color:var(--bone);position:relative}
+  .mk .t.cur::before{content:"●";color:var(--gold);font-size:8px;margin-right:6px;vertical-align:middle}
+
+  /* columns */
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:30px 0 0}
+  .col h2{font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);margin-bottom:14px;font-weight:400}
+  .card{width:100%;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:15px 16px;margin-bottom:10px;cursor:pointer;color:inherit;font:inherit;
+    display:flex;align-items:center;gap:14px;transition:border-color .2s,background .2s,transform .15s}
+  .card:hover{border-color:rgba(239,231,216,.28);transform:translateX(2px)}
+  .card:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  .card .body{flex:1;min-width:0}
+  .card .ttl{font-size:14.5px;font-weight:500}
+  .card .sub{font-size:12px;color:var(--dim);margin-top:1px}
+  .card .amt{font-family:"Space Mono",monospace;font-size:14px;white-space:nowrap}
+  .card .amt.earn{color:var(--green)}
+  .card .amt.cost{color:var(--gold)}
+  .card.disabled{opacity:.45;cursor:not-allowed}
+  .card.disabled:hover{transform:none;border-color:var(--line)}
+  .card.owned{border-color:rgba(155,191,106,.4);background:rgba(155,191,106,.06)}
+  .card.owned .amt{color:var(--green)}
+  .wave{font-family:"Space Mono",monospace}
+
+  /* vault */
+  .vault{padding:34px 0 0}
+  .vault h2{font-family:"Space Mono",monospace;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);margin-bottom:4px;font-weight:400}
+  .vault .note{font-size:12.5px;color:var(--dim);margin-bottom:18px}
+  .drops{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .drop{position:relative;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+  .drop .art{aspect-ratio:1/1;background:linear-gradient(160deg,#3a2a1c,#160f0a);position:relative}
+  .drop:nth-child(2) .art{background:linear-gradient(160deg,#2c2230,#140d12)}
+  .drop:nth-child(3) .art{background:radial-gradient(80% 80% at 50% 40%,rgba(232,162,61,.35),transparent 60%),linear-gradient(160deg,#241a12,#120c08)}
+  .drop .meta{padding:13px 14px 15px}
+  .drop .ed{font-family:"Space Mono",monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+  .drop .name{font-size:14px;font-weight:500;margin:4px 0 11px;line-height:1.3}
+  .drop .claim{width:100%;font-family:"Inter";font-weight:600;font-size:13px;color:var(--base);background:var(--gold);border:none;border-radius:6px;padding:10px;cursor:pointer;transition:transform .15s,background .2s}
+  .drop .claim:hover{transform:translateY(-1px);background:#f2b052}
+  .drop .claim:focus-visible{outline:2px solid var(--bone);outline-offset:2px}
+  .drop .claim.done{background:rgba(155,191,106,.15);color:var(--green);cursor:default}
+  .lock{position:absolute;inset:0;background:rgba(15,11,8,.82);backdrop-filter:blur(2px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+    transition:opacity .6s ease,visibility .6s;z-index:2}
+  .lock.open{opacity:0;visibility:hidden;pointer-events:none}
+  .lock svg{width:22px;height:22px;fill:none;stroke:var(--dim);stroke-width:1.6}
+  .lock .req{font-family:"Space Mono",monospace;font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);text-align:center;padding:0 12px}
+  .lock .req b{color:var(--gold)}
+
+  /* toast */
+  .toast{position:fixed;left:50%;bottom:26px;transform:transl(-50%,20px);translate:-50% 0;background:var(--panel-2);border:1px solid var(--line);
+    border-radius:8px;padding:12px 20px;font-size:13.5px;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;z-index:200;max-width:90vw}
+  .toast.show{opacity:1;transform:translateY(0)}
+  .toast b{color:var(--gold)}
+  .toast.up b{color:var(--green)}
+
+  .foot{margin-top:46px;padding-top:18px;border-top:1px solid var(--line-soft);font-size:11.5px;color:var(--faint);line-height:1.5}
+
+  @media (max-width:760px){.cols{grid-template-columns:1fr}.drops{grid-template-columns:1fr}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="mark"><span class="glyph"></span><span class="name">Frequency · the platform economy</span></div>
+    <button class="reset" id="reset">↺ reset fan</button>
+  </header>
+
+  <section class="standing">
+    <p class="eyebrow">Your standing with</p>
+    <div class="head">
+      <div class="artist">Selah Royale<small>Standing is per-artist — it's a relationship, not a global score.</small></div>
+      <div class="balance">
+        <div class="num" id="bal">∿ 0</div>
+        <div class="lbl">Frequency to spend</div>
+      </div>
+    </div>
+    <div class="ladder">
+      <div class="track"><div class="fill" id="fill"></div></div>
+      <div class="marks" id="marks"></div>
+    </div>
+  </section>
+
+  <div class="cols">
+    <div class="col">
+      <h2>Earn — show up for the artist</h2>
+      <div id="earn"></div>
+    </div>
+    <div class="col">
+      <h2>Spend — Frequency powers the site</h2>
+      <div id="spend"></div>
+    </div>
+  </div>
+
+  <section class="vault">
+    <h2>The Vault — earn your way in</h2>
+    <p class="note">Vault drops are gated by standing, not just price. Show up, climb, unlock. This is the bridge between the two platforms.</p>
+    <div class="drops" id="drops"></div>
+  </section>
+
+  <footer class="foot">
+    A closed-loop platform credit: earned through support, spent inside the platform, fixed in value, not tradable on an exchange — utility, not an investment.
+    This is a working model, not legal advice; anything that ever becomes tradable or handles real-money payments needs a securities attorney first.
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  var TIERS=[{n:"Listener",min:0},{n:"Regular",min:100},{n:"Inner Circle",min:300},{n:"Day One",min:700}];
+  var EARN=[
+    {id:"rel",ttl:"Buy “Goldenhour” — the release",sub:"pay-what-you-want, yours to keep",f:40},
+    {id:"dub",ttl:"Cop the Dubplate edition",sub:"1 of 100 · collectors leap in standing",f:180},
+    {id:"prem",ttl:"Catch the live premiere",sub:"show up when it drops",f:25},
+    {id:"sub",ttl:"Subscribe to Selah",sub:"monthly support",f:60},
+    {id:"tip",ttl:"Tip $5",sub:"straight to the artist",f:20}
+  ];
+  var SPEND=[
+    {id:"early",ttl:"Skip the line",sub:"48-hour early access to the next drop",c:50},
+    {id:"disc",ttl:"15% off your next release",sub:"a thank-you for showing up",c:80},
+    {id:"front",ttl:"Front row at the premiere",sub:"premiere-room access",c:40},
+    {id:"stems",ttl:"Unlock the stem pack",sub:"make your own version",c:120}
+  ];
+  var DROPS=[
+    {id:"d1",ed:"Film · open edition",name:"Behind the Yard — the making-of",req:1},
+    {id:"d2",ed:"1 of 50",name:"Goldenhour — Director's Reel",req:2},
+    {id:"d3",ed:"1 of 1",name:"The Master Dubplate",req:3}
+  ];
+  var SYM="∿";
+  var balance=0, standing=0, curTier=0, owned={}, claimed={};
+
+  var balEl=document.getElementById("bal"), fillEl=document.getElementById("fill"), marksEl=document.getElementById("marks");
+  var earnEl=document.getElementById("earn"), spendEl=document.getElementById("spend"), dropsEl=document.getElementById("drops");
+  var toast=document.getElementById("toast");
+
+  function tierIndex(s){var i=0;for(var k=0;k<TIERS.length;k++){if(s>=TIERS[k].min)i=k;}return i;}
+  function tierName(i){return TIERS[i].n;}
+
+  function fillPct(){
+    var i=tierIndex(standing);
+    var pos=[0,33.33,66.66,100];
+    if(i>=TIERS.length-1)return 100;
+    var span=TIERS[i+1].min-TIERS[i].min;
+    var into=(standing-TIERS[i].min)/span;
+    return pos[i]+into*(pos[i+1]-pos[i]);
+  }
+
+  function buildMarks(){
+    marksEl.innerHTML="";
+    TIERS.forEach(function(t,i){
+      var d=document.createElement("div");d.className="mk";
+      d.innerHTML='<span class="t" data-i="'+i+'">'+t.n+'</span><span class="v">'+SYM+' '+t.min+'</span>';
+      marksEl.appendChild(d);
+    });
+  }
+  function buildEarn(){
+    earnEl.innerHTML="";
+    EARN.forEach(function(a){
+      var b=document.createElement("button");b.className="card";
+      b.innerHTML='<div class="body"><div class="ttl">'+a.ttl+'</div><div class="sub">'+a.sub+'</div></div><div class="amt earn">+'+SYM+' '+a.f+'</div>';
+      b.addEventListener("click",function(){earn(a.f,a.ttl);});
+      earnEl.appendChild(b);
+    });
+  }
+  function buildSpend(){
+    spendEl.innerHTML="";
+    SPEND.forEach(function(p){
+      var b=document.createElement("button");b.className="card";b.dataset.id=p.id;
+      spendEl.appendChild(b);
+      b.addEventListener("click",function(){spend(p);});
+    });
+    renderSpend();
+  }
+  function renderSpend(){
+    SPEND.forEach(function(p){
+      var b=spendEl.querySelector('[data-id="'+p.id+'"]');
+      var got=owned[p.id], afford=balance>=p.c;
+      b.className="card"+(got?" owned":(afford?"":" disabled"));
+      b.innerHTML='<div class="body"><div class="ttl">'+p.ttl+'</div><div class="sub">'+p.sub+'</div></div>'+
+        '<div class="amt cost">'+(got?"active ✦":SYM+" "+p.c)+'</div>';
+    });
+  }
+  function buildDrops(){
+    dropsEl.innerHTML="";
+    DROPS.forEach(function(d){
+      var el=document.createElement("div");el.className="drop";el.dataset.id=d.id;
+      el.innerHTML=
+        '<div class="art"><div class="lock"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'+
+        '<span class="req">requires<br><b>'+tierName(d.req)+'</b></span></div></div>'+
+        '<div class="meta"><div class="ed">'+d.ed+'</div><div class="name">'+d.name+'</div>'+
+        '<button class="claim">Claim</button></div>';
+      dropsEl.appendChild(el);
+      el.querySelector(".claim").addEventListener("click",function(){claim(d);});
+    });
+    renderDrops();
+  }
+  function renderDrops(){
+    DROPS.forEach(function(d){
+      var el=dropsEl.querySelector('[data-id="'+d.id+'"]');
+      var unlocked=curTier>=d.req, cl=claimed[d.id];
+      el.querySelector(".lock").classList.toggle("open",unlocked);
+      var btn=el.querySelector(".claim");
+      btn.disabled=!unlocked;
+      btn.className="claim"+(cl?" done":"");
+      btn.textContent=cl?"✦ Owned":"Claim";
+    });
+  }
+
+  function showToast(html,up){
+    toast.innerHTML=html;toast.className="toast show"+(up?" up":"");
+    clearTimeout(toast._t);toast._t=setTimeout(function(){toast.className="toast";},2300);
+  }
+
+  function update(){
+    balEl.textContent=SYM+" "+balance;
+    balEl.classList.add("bump");setTimeout(function(){balEl.classList.remove("bump");},250);
+    fillEl.style.width=fillPct()+"%";
+    var i=tierIndex(standing);
+    marksEl.querySelectorAll(".t").forEach(function(t){
+      var ti=+t.dataset.i;
+      t.className="t"+(ti===i?" cur":(ti<i?" on":""));
+    });
+    renderSpend();renderDrops();
+  }
+
+  function earn(f,label){
+    var prev=curTier;
+    balance+=f;standing+=f;curTier=tierIndex(standing);
+    update();
+    if(curTier>prev){
+      showToast("You reached <b>"+tierName(curTier)+"</b> — new Vault drops unlocked",true);
+    }else{
+      showToast("+<b>"+SYM+" "+f+"</b> Frequency earned",true);
+    }
+  }
+  function spend(p){
+    if(owned[p.id]||balance<p.c)return;
+    balance-=p.c;owned[p.id]=true;update();
+    showToast("Unlocked — <b>"+p.ttl+"</b> · spent "+SYM+" "+p.c);
+  }
+  function claim(d){
+    if(curTier<d.req||claimed[d.id])return;
+    claimed[d.id]=true;renderDrops();
+    showToast("Claimed from the Vault — <b>"+d.name+"</b>");
+  }
+
+  document.getElementById("reset").addEventListener("click",function(){
+    balance=0;standing=0;curTier=0;owned={};claimed={};update();showToast("Fan reset — start the climb again");
+  });
+
+  buildMarks();buildEarn();buildSpend();buildDrops();update();
+})();
+</script>
+</body>
+</html>

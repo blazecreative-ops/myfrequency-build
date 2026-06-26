@@ -4,12 +4,17 @@ import { useEffect, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { CinematicFrame } from "@/components/cinematic-frame";
 import { StandingPanel } from "@/components/standing-panel";
+import { PremiereRoom } from "@/components/premiere-room";
+import { VaultSection } from "@/components/vault-section";
+import { ReleaseBrowse } from "@/components/release-browse";
 import type {
   ReleaseDTO,
   OwnershipDTO,
   EditionDTO,
   MediaItemDTO,
   CheckoutResult,
+  PremiereEventDTO,
+  PremiereAccessDTO,
 } from "@/lib/types";
 import { money, freq } from "@/lib/format";
 
@@ -20,6 +25,25 @@ function rankOf(slug: string): number {
 }
 
 export function Storefront() {
+  // null = browse view, string = detail view for that slug
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+
+  if (!selectedSlug) {
+    return <ReleaseBrowse onOpenRelease={setSelectedSlug} />;
+  }
+
+  return (
+    <ReleaseDetail
+      slug={selectedSlug}
+      onBack={() => setSelectedSlug(null)}
+    />
+  );
+}
+
+// ── Release detail view ───────────────────────────────────────────────
+// The full storefront for a single release: cinematic frame, editions,
+// checkout, standing panel, vault, premiere banner.
+function ReleaseDetail({ slug, onBack }: { slug: string; onBack: () => void }) {
   const [release, setRelease] = useState<ReleaseDTO | null>(null);
   const [ownership, setOwnership] = useState<OwnershipDTO | null>(null);
   const [loading, setLoading] = useState(true);
@@ -28,17 +52,19 @@ export function Storefront() {
   const [emailInput, setEmailInput] = useState<string>("");
   const [checkingOut, setCheckingOut] = useState(false);
   const [justOwned, setJustOwned] = useState<string | null>(null);
+  const [premiere, setPremiere] = useState<PremiereEventDTO | null>(null);
+  const [premiereAccess, setPremiereAccess] = useState<PremiereAccessDTO | null>(null);
+  const [inRoom, setInRoom] = useState(false);
   const { toast } = useToast();
 
   useEffect(() => {
-    // Hard-coded demo release slug — Phase 1 ships one release.
-    fetch("/api/releases/goldenhour")
+    setLoading(true);
+    fetch(`/api/releases/${slug}`)
       .then((r) => r.json())
       .then((data) => {
         if (data.release) {
           setRelease(data.release);
           setOwnership(data.ownership);
-          // Default to the next edition the fan doesn't own, or the entry edition.
           if (data.ownership?.ownedEditionSlug) {
             const ownedRank = rankOf(data.ownership.ownedEditionSlug);
             const next = data.release.editions.find(
@@ -51,7 +77,24 @@ export function Storefront() {
         }
         setLoading(false);
       });
-  }, []);
+    // Check for a live/scheduled premiere for this release
+    fetch("/api/premieres")
+      .then((r) => r.json())
+      .then((d) => {
+        const found = (d.premieres ?? []).find(
+          (p: PremiereEventDTO) => p.release.slug === slug
+        );
+        if (found) {
+          setPremiere(found);
+          fetch(`/api/premieres/${found.id}/access`)
+            .then((r) => r.json())
+            .then((a) => setPremiereAccess(a));
+        } else {
+          setPremiere(null);
+          setPremiereAccess(null);
+        }
+      });
+  }, [slug]);
 
   const edition = release?.editions.find((e) => e.slug === selectedEditionSlug);
   const editionRank = edition ? rankOf(edition.slug) : 0;
@@ -89,7 +132,7 @@ export function Storefront() {
         return;
       }
       // Refresh ownership + release (claimed count for limited editions)
-      const fresh = await fetch("/api/releases/goldenhour").then((r) => r.json());
+      const fresh = await fetch(`/api/releases/${release.slug}`).then((r) => r.json());
       setRelease(fresh.release);
       setOwnership(fresh.ownership);
       setSelectedEditionSlug(data.edition.slug);
@@ -107,20 +150,64 @@ export function Storefront() {
   }
 
   if (loading) {
-    return <SkeletonHero />;
+    return <SkeletonHero onBack={onBack} />;
   }
   if (!release || !edition) {
     return (
       <div className="max-w-[1080px] mx-auto px-6 py-16">
-        <p className="text-dim">No release available.</p>
+        <BackButton onBack={onBack} />
+        <p className="text-dim">Release not found.</p>
       </div>
     );
   }
 
   return (
     <div className="max-w-[1080px] mx-auto px-6">
+      <BackButton onBack={onBack} />
+
+      {/* ── Premiere banner (if live/scheduled) ─────────────── */}
+      {premiere && !inRoom && (
+        <PremiereBanner
+          premiere={premiere}
+          access={premiereAccess}
+          onEnter={() => {
+            if (!premiereAccess) {
+              fetch(`/api/premieres/${premiere.id}/access`)
+                .then((r) => r.json())
+                .then((a) => {
+                  setPremiereAccess(a);
+                  if (a.canEnter) setInRoom(true);
+                  else
+                    toast({
+                      title: "Can't enter yet",
+                      description: a.reason ?? "Try again later.",
+                      variant: "destructive",
+                    });
+                });
+              return;
+            }
+            if (premiereAccess.canEnter) setInRoom(true);
+            else
+              toast({
+                title: "Can't enter yet",
+                description: premiereAccess.reason ?? "Try again later.",
+                variant: "destructive",
+              });
+          }}
+        />
+      )}
+
+      {/* ── Premiere room (full-screen overlay) ─────────────── */}
+      {premiere && inRoom && premiereAccess?.canEnter && (
+        <PremiereRoom
+          premiere={premiere}
+          access={premiereAccess}
+          onClose={() => setInRoom(false)}
+        />
+      )}
+
       {/* ── Hero / cinematic frame ───────────────────────── */}
-      <section className="pt-10">
+      <section className="pt-6">
         <p className="text-eyebrow mb-4">New release / one cinematic object</p>
         <CinematicFrame release={release} owned={!!ownership?.ownedEditionSlug} />
       </section>
@@ -139,6 +226,11 @@ export function Storefront() {
               <span className="premiere-dot" aria-hidden />
               Premiere · live now
             </div>
+          )}
+          {release.description && (
+            <p className="text-[14px] text-dim mt-4 max-w-lg leading-relaxed">
+              {release.description}
+            </p>
           )}
         </div>
         <div className="md:border-l md:border-line md:pl-6 md:pt-0 pt-5 md:border-t-0 border-t border-line">
@@ -212,8 +304,82 @@ export function Storefront() {
         )}
 
         {/* ── Standing panel (if logged-in fan) ────────── */}
-        {ownership && <StandingPanel ownership={ownership} artistName={release.artist.stageName} />}
+        {ownership && (
+          <StandingPanel
+            ownership={ownership}
+            artistId={release.artist.id}
+            artistName={release.artist.stageName}
+          />
+        )}
+
+        {/* ── Vault section (if logged-in fan) ─────────── */}
+        {ownership && (
+          <VaultSection
+            artistId={release.artist.id}
+            artistName={release.artist.stageName}
+          />
+        )}
       </section>
+    </div>
+  );
+}
+
+// ── Back button ───────────────────────────────────────────────────────
+function BackButton({ onBack }: { onBack: () => void }) {
+  return (
+    <button
+      onClick={onBack}
+      className="font-mono-ui text-[11px] tracking-[0.14em] uppercase text-faint hover:text-gold transition-colors mb-6 flex items-center gap-1.5"
+    >
+      ← All releases
+    </button>
+  );
+}
+
+// ── Premiere banner ──────────────────────────────────────────────────
+function PremiereBanner({
+  premiere,
+  access,
+  onEnter,
+}: {
+  premiere: PremiereEventDTO;
+  access: PremiereAccessDTO | null;
+  onEnter: () => void;
+}) {
+  const isLive = premiere.status === "LIVE";
+  const canEnter = access?.canEnter ?? false;
+  const accessLabel =
+    premiere.accessType === "OPEN"
+      ? "Open to everyone"
+      : premiere.accessType === "FRONT_ROW"
+      ? "Front row perk required"
+      : `Min ∿${premiere.minStanding} standing`;
+
+  return (
+    <div className="mt-6 mb-2 border border-[rgba(232,162,61,0.4)] rounded-lg px-5 py-4 flex items-center gap-4 bg-[rgba(232,162,61,0.05)] flex-wrap">
+      <span className="premiere-dot flex-shrink-0" aria-hidden />
+      <div className="flex-1 min-w-0">
+        <p className="text-[14.5px] text-bone">
+          <span className="text-gold font-medium">{premiere.title}</span>
+          {isLive ? " · live now" : " · starts " + new Date(premiere.scheduledStart).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+        </p>
+        <p className="text-[12px] text-faint mt-0.5">
+          {accessLabel} · {premiere.artist.stageName}
+        </p>
+      </div>
+      <button
+        onClick={onEnter}
+        disabled={access !== null && !canEnter}
+        className={`btn-gold ${access !== null && !canEnter ? "opacity-50 cursor-not-allowed" : ""}`}
+      >
+        {access === null
+          ? "Checking…"
+          : canEnter
+          ? isLive
+            ? "Enter premiere →"
+            : "I'm in — notify me"
+          : "Locked"}
+      </button>
     </div>
   );
 }
@@ -384,9 +550,10 @@ function CheckoutBar({
 }
 
 // ── Skeleton ────────────────────────────────────────────────────────
-function SkeletonHero() {
+function SkeletonHero({ onBack }: { onBack: () => void }) {
   return (
     <div className="max-w-[1080px] mx-auto px-6 py-16">
+      <BackButton onBack={onBack} />
       <div className="h-[60vh] rounded-md border border-line bg-panel animate-pulse" />
     </div>
   );

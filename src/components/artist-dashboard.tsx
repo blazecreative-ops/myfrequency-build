@@ -1,28 +1,41 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { EarningsResponse, FanRow } from "@/lib/types";
+import type { EarningsResponse, FanRow, ArtistReleaseRow } from "@/lib/types";
 import { money } from "@/lib/format";
 import { CoverArtModal } from "@/components/cover-art-modal";
+import { MediaModal } from "@/components/media-modal";
+import { ReleasePublisherModal } from "@/components/release-publisher-modal";
 
 export function ArtistDashboard() {
   const [earnings, setEarnings] = useState<EarningsResponse | null>(null);
   const [fans, setFans] = useState<FanRow[]>([]);
+  const [releases, setReleases] = useState<ArtistReleaseRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [coverArtOpen, setCoverArtOpen] = useState(false);
+  const [mediaOpen, setMediaOpen] = useState(false);
+  const [publisherOpen, setPublisherOpen] = useState(false);
 
   useEffect(() => {
     Promise.all([
       fetch("/api/artist/earnings").then((r) => r.json()),
       fetch("/api/artist/fans").then((r) => r.json()),
+      fetch("/api/artist/releases").then((r) => r.json()),
     ])
-      .then(([e, f]) => {
+      .then(([e, f, r]) => {
         setEarnings(e);
         setFans(f.fans ?? []);
+        setReleases(r.releases ?? []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
   }, []);
+
+  function refreshReleases() {
+    fetch("/api/artist/releases")
+      .then((r) => r.json())
+      .then((d) => setReleases(d.releases ?? []));
+  }
 
   if (loading || !earnings) {
     return (
@@ -38,6 +51,13 @@ export function ArtistDashboard() {
   return (
     <div className="max-w-[1080px] mx-auto px-6 py-12">
       {coverArtOpen && <CoverArtModal onClose={() => setCoverArtOpen(false)} />}
+      {mediaOpen && <MediaModal onClose={() => setMediaOpen(false)} />}
+      {publisherOpen && (
+        <ReleasePublisherModal
+          onClose={() => setPublisherOpen(false)}
+          onCreated={() => refreshReleases()}
+        />
+      )}
 
       {/* ── Header ─────────────────────────────────────────── */}
       <div className="flex justify-between items-end flex-wrap gap-4 mb-10">
@@ -49,14 +69,85 @@ export function ArtistDashboard() {
         </div>
         <div className="flex gap-2 flex-wrap">
           <button
+            onClick={() => setPublisherOpen(true)}
+            className="btn-gold"
+          >
+            ✦ New release
+          </button>
+          <button
+            onClick={() => setMediaOpen(true)}
+            className="font-mono-ui text-[11px] tracking-[0.12em] uppercase text-bone border border-line rounded-md px-4 py-2.5 hover:border-[var(--gold)] hover:text-gold transition-colors"
+          >
+            ♪ Upload media
+          </button>
+          <button
             onClick={() => setCoverArtOpen(true)}
             className="font-mono-ui text-[11px] tracking-[0.12em] uppercase text-bone border border-line rounded-md px-4 py-2.5 hover:border-[var(--gold)] hover:text-gold transition-colors"
           >
             ✦ Generate cover
           </button>
-          <a href="/api/artist/fans?format=csv" className="btn-gold" download>
-            Export fans (CSV)
+          <a href="/api/artist/fans?format=csv" className="font-mono-ui text-[11px] tracking-[0.12em] uppercase text-bone border border-line rounded-md px-4 py-2.5 hover:border-[var(--gold)] hover:text-gold transition-colors" download>
+            Export fans
           </a>
+        </div>
+      </div>
+
+      {/* ── Releases list ──────────────────────────────────── */}
+      <div className="mb-10">
+        <h2 className="font-mono-ui text-[11px] tracking-[0.2em] uppercase text-faint mb-4 font-normal">
+          Your releases ({releases.length})
+        </h2>
+        <div className="space-y-2">
+          {releases.length === 0 && (
+            <div className="bg-panel border border-line rounded-lg p-6 text-center">
+              <p className="text-[14px] text-dim mb-2">No releases yet.</p>
+              <button
+                onClick={() => setPublisherOpen(true)}
+                className="font-mono-ui text-[11px] tracking-[0.14em] uppercase text-gold hover:text-bone transition-colors"
+              >
+                ✦ Publish your first release →
+              </button>
+            </div>
+          )}
+          {releases.map((r) => (
+            <div
+              key={r.id}
+              className="bg-panel border border-line rounded-lg p-4 flex items-center gap-4 flex-wrap"
+            >
+              {/* Thumbnail */}
+              <div
+                className="w-16 h-16 rounded-md flex-shrink-0 overflow-hidden"
+                style={{ background: r.coverUrl ? `url("${r.coverUrl}") center/cover` : r.videoStill ?? "var(--panel-2)" }}
+              />
+              {/* Info */}
+              <div className="flex-1 min-w-0">
+                <div className="text-[15px] text-bone font-medium">{r.title}</div>
+                <div className="font-mono-ui text-[10px] tracking-[0.14em] uppercase text-faint mt-0.5 flex gap-3 flex-wrap">
+                  <span>{r.hasAudio ? "✓ audio" : "— no audio"}</span>
+                  <span>{r.hasVideo ? "✓ video" : "— no video"}</span>
+                  <span>{r.hasCover ? "✓ cover" : "— no cover"}</span>
+                  <span>{r.editionCount} editions</span>
+                  <span>{r.orderCount} orders</span>
+                  {r.premiereLive && <span className="text-clay">● live premiere</span>}
+                </div>
+              </div>
+              {/* Actions */}
+              <div className="flex gap-1.5">
+                <button
+                  onClick={() => setMediaOpen(true)}
+                  className="font-mono-ui text-[10px] tracking-[0.12em] uppercase text-faint border border-line rounded-md px-3 py-1.5 hover:text-bone hover:border-[var(--dim)] transition-colors"
+                >
+                  Media
+                </button>
+                <button
+                  onClick={() => setCoverArtOpen(true)}
+                  className="font-mono-ui text-[10px] tracking-[0.12em] uppercase text-faint border border-line rounded-md px-3 py-1.5 hover:text-bone hover:border-[var(--dim)] transition-colors"
+                >
+                  Cover
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

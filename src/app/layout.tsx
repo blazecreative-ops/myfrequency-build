@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Anton, Space_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
+import { AuthProvider } from "@/components/auth-provider";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -39,7 +40,7 @@ export default function RootLayout({
       <body
         className={`${inter.variable} ${anton.variable} ${spaceMono.variable} antialiased bg-base text-bone`}
       >
-        {children}
+        <AuthProvider>{children}</AuthProvider>
         <Toaster />
       </body>
     </html>

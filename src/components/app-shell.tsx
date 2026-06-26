@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSession, signOut } from "next-auth/react";
 import { BrandMark } from "@/components/brand-mark";
-import type { SessionOverview } from "@/lib/types";
+import { AuthModal } from "@/components/auth-modal";
 
 type View = "store" | "dashboard" | "library";
 
@@ -15,41 +16,23 @@ export function AppShell({
   onView: (v: View) => void;
   children: React.ReactNode;
 }) {
-  const [session, setSession] = useState<SessionOverview | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data: session, status } = useSession();
+  const [authOpen, setAuthOpen] = useState(false);
+
+  const loading = status === "loading";
+  const isArtist = session?.user?.role === "ARTIST";
+  const isFan = session?.user?.role === "FAN";
 
   useEffect(() => {
-    fetch("/api/session")
-      .then((r) => r.json())
-      .then((s) => {
-        setSession(s);
-        setLoading(false);
-        // If a fan is logged in, default to store; if artist, default to dashboard.
-        if (s.role === "artist" && view === "library") onView("dashboard");
-        if (s.role === "fan" && view === "dashboard") onView("library");
-      });
-  }, []);
-
-  async function switchRole(role: "artist" | "fan" | null) {
-    setLoading(true);
-    await fetch("/api/session", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role }),
-    });
-    const s: SessionOverview = await fetch("/api/session").then((r) => r.json());
-    setSession(s);
-    setLoading(false);
-    if (role === "artist") onView("dashboard");
-    if (role === "fan") onView("store");
-  }
-
-  const isArtist = session?.role === "artist";
-  const isFan = session?.role === "fan";
+    if (status !== "authenticated") return;
+    if (isArtist && view === "library") onView("dashboard");
+    if (isFan && view === "dashboard") onView("library");
+  }, [status, isArtist, isFan, view, onView]);
 
   return (
     <div className="min-h-screen flex flex-col grain-overlay">
-      {/* ── Top bar ──────────────────────────────────────── */}
+      {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
+
       <header className="border-b border-line-soft">
         <div className="max-w-[1080px] mx-auto px-6 flex items-center justify-between py-5 gap-4 flex-wrap">
           <button
@@ -63,7 +46,6 @@ export function AppShell({
             </span>
           </button>
 
-          {/* View switcher — three tabs */}
           <nav className="flex gap-1.5 order-3 md:order-2 w-full md:w-auto">
             <TabButton active={view === "store"} onClick={() => onView("store")}>
               Store
@@ -80,57 +62,38 @@ export function AppShell({
             )}
           </nav>
 
-          {/* Auth / role switcher */}
           <div className="flex items-center gap-2 order-2 md:order-3">
             {loading ? (
               <span className="font-mono-ui text-[11px] text-faint">…</span>
             ) : session?.user ? (
               <>
                 <span className="font-mono-ui text-[11px] tracking-[0.1em] uppercase text-faint hidden sm:inline">
-                  {session.role}
+                  {isArtist ? "artist" : "fan"}
                 </span>
                 <span className="font-mono-ui text-[11px] text-dim hidden md:inline">
                   {session.user.email}
                 </span>
                 <button
-                  onClick={() => switchRole(null)}
+                  onClick={() => signOut({ redirect: false })}
                   className="font-mono-ui text-[10px] tracking-[0.14em] uppercase text-faint border border-line rounded-[5px] px-3 py-1.5 hover:text-bone hover:border-[var(--dim)] transition-colors"
                 >
                   Sign out
                 </button>
-                {/* Quick role flip — visible only on >= sm */}
-                <button
-                  onClick={() => switchRole(isArtist ? "fan" : "artist")}
-                  className="font-mono-ui text-[10px] tracking-[0.14em] uppercase text-faint border border-line rounded-[5px] px-3 py-1.5 hover:text-gold hover:border-[var(--gold)] transition-colors"
-                  title={`Switch to ${isArtist ? "fan" : "artist"} view`}
-                >
-                  ↻ {isArtist ? "Fan" : "Artist"}
-                </button>
               </>
             ) : (
-              <>
-                <button
-                  onClick={() => switchRole("fan")}
-                  className="font-mono-ui text-[10px] tracking-[0.14em] uppercase text-bone border border-line rounded-[5px] px-3 py-1.5 hover:border-[var(--gold)] hover:text-gold transition-colors"
-                >
-                  Enter as Fan
-                </button>
-                <button
-                  onClick={() => switchRole("artist")}
-                  className="font-mono-ui text-[10px] tracking-[0.14em] uppercase text-bone border border-line rounded-[5px] px-3 py-1.5 hover:border-[var(--gold)] hover:text-gold transition-colors"
-                >
-                  Enter as Artist
-                </button>
-              </>
+              <button
+                onClick={() => setAuthOpen(true)}
+                className="font-mono-ui text-[10px] tracking-[0.14em] uppercase text-bone border border-line rounded-[5px] px-3 py-1.5 hover:border-[var(--gold)] hover:text-gold transition-colors"
+              >
+                Sign in / Sign up
+              </button>
             )}
           </div>
         </div>
       </header>
 
-      {/* ── Main ─────────────────────────────────────────── */}
       <main className="flex-1">{children}</main>
 
-      {/* ── Footer ───────────────────────────────────────── */}
       <footer className="border-t border-line-soft mt-12">
         <div className="max-w-[1080px] mx-auto px-6 py-8 flex justify-between items-center flex-wrap gap-3">
           <span className="font-mono-ui text-[11px] tracking-[0.16em] uppercase text-faint">

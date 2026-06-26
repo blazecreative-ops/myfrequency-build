@@ -16,7 +16,7 @@ model User {
   id        String   @id @default(cuid())
   email     String   @unique
   name      String?
-  password  String   // plaintext for MVP only — replace with hashed creds before launch
+  password  String?  // bcrypt hash. Null for guest accounts created at checkout.
   role      Role     @default(FAN)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -44,6 +44,10 @@ model Artist {
 
   releases    Release[]
   fanLinks    FanArtistLink[]
+  spendPerks  SpendPerk[]
+  subscribers Subscription[]
+  premieres   PremiereEvent[]
+  vaultAssets VaultAsset[]
 }
 
 // ── Fan profile ─────────────────────────────────────────────────────────
@@ -57,6 +61,11 @@ model Fan {
 
   orders    Order[]
   fanLinks  FanArtistLink[]
+  fanPerks  FanSpendPerk[]
+  subscriptions Subscription[]
+  vaultOwnerships VaultOwnership[]
+  walletLink      WalletLink?
+  mintJobs        MintJob[]
 }
 
 // ── The owned fan relationship ──────────────────────────────────────────
@@ -116,6 +125,8 @@ model Release {
   editions    Edition[]
   mediaItems  MediaItem[]
   orders      Order[]
+  premieres   PremiereEvent[]
+  vaultAssets VaultAsset[]
   coverArtJobs CoverArtJob[]
 }
 
@@ -238,4 +249,197 @@ enum OrderStatus {
   PENDING
   PAID
   REFUNDED
+}
+
+// ── Frequency spend perks (PRD §5.1) ────────────────────────────────────
+model SpendPerk {
+  id          String   @id @default(cuid())
+  artistId    String
+  artist      Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  slug        String
+  name        String
+  description String
+  costFreq    Int
+  type        SpendPerkType
+  consumable  Boolean  @default(false)
+  ordinal     Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  fanPerks    FanSpendPerk[]
+  @@unique([artistId, slug])
+  @@index([artistId, active, ordinal])
+}
+enum SpendPerkType {
+  EARLY_ACCESS
+  DISCOUNT
+  PREMIERE_ACCESS
+  STEM_UNLOCK
+  TIP
+  CUSTOM
+}
+
+model FanSpendPerk {
+  id          String   @id @default(cuid())
+  fanId       String
+  perkId      String
+  artistId    String
+  fan         Fan      @relation(fields: [fanId], references: [id], onDelete: Cascade)
+  perk        SpendPerk @relation(fields: [perkId], references: [id], onDelete: Cascade)
+  status      FanPerkStatus @default(AVAILABLE)
+  purchasedAt DateTime @default(now())
+  usedAt      DateTime?
+  usedOnOrderId String?
+  createdAt   DateTime @default(now())
+  @@unique([fanId, perkId])
+  @@index([fanId, artistId])
+  @@index([perkId])
+}
+enum FanPerkStatus {
+  AVAILABLE
+  USED
+  EXPIRED
+}
+
+model Subscription {
+  id              String   @id @default(cuid())
+  fanId           String
+  artistId        String
+  fan             Fan      @relation(fields: [fanId], references: [id], onDelete: Cascade)
+  artist          Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  status          SubscriptionStatus @default(ACTIVE)
+  monthlyCents    Int      @default(500)
+  startedAt       DateTime @default(now())
+  currentPeriodEnd DateTime?
+  lastAwardedAt   DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  @@unique([fanId, artistId])
+  @@index([artistId, status])
+}
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  PAST_DUE
+}
+
+// ── Premiere events (PRD §4.4) ──────────────────────────────────────────
+model PremiereEvent {
+  id            String   @id @default(cuid())
+  releaseId     String
+  release       Release  @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  artistId      String
+  artist        Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  title         String
+  scheduledStart DateTime
+  scheduledEnd  DateTime?
+  status        PremiereStatus @default(SCHEDULED)
+  accessType    PremiereAccess @default(OPEN)
+  minStanding   Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@index([artistId, status])
+  @@index([releaseId])
+  @@index([status, scheduledStart])
+}
+enum PremiereStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+  CANCELED
+}
+enum PremiereAccess {
+  OPEN
+  FRONT_ROW
+  TIER_GATED
+}
+
+// ── The Vault — collectibles (PRD §6) ───────────────────────────────────
+model VaultAsset {
+  id          String   @id @default(cuid())
+  artistId    String
+  artist      Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  releaseId   String?
+  release     Release? @relation(fields: [releaseId], references: [id])
+  name        String
+  description String
+  artUrl      String
+  editionType String
+  editionSize Int?
+  claimedCount Int     @default(0)
+  accessType  VaultAccess @default(TIER_GATED)
+  minStanding Int      @default(0)
+  artistRoyaltyPct Int @default(90)
+  allowedCustody String @default("registry,self-custody")
+  ordinal     Int      @default(0)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  ownerships  VaultOwnership[]
+  mintJobs    MintJob[]
+  @@index([artistId, active, ordinal])
+  @@index([accessType, minStanding])
+}
+enum VaultAccess {
+  OPEN
+  TIER_GATED
+  FRONT_ROW
+}
+
+model VaultOwnership {
+  id          String   @id @default(cuid())
+  fanId       String
+  fan         Fan      @relation(fields: [fanId], references: [id], onDelete: Cascade)
+  vaultAssetId String
+  vaultAsset  VaultAsset @relation(fields: [vaultAssetId], references: [id], onDelete: Cascade)
+  artistId    String
+  custodyTier CustodyTier @default(REGISTRY)
+  chainAddress String?
+  walletAddress String?
+  claimedAt   DateTime @default(now())
+  createdAt   DateTime @default(now())
+  @@unique([fanId, vaultAssetId])
+  @@index([fanId, artistId])
+  @@index([vaultAssetId])
+}
+enum CustodyTier {
+  REGISTRY
+  SELF_CUSTODY
+  CUSTODIAL
+}
+
+model WalletLink {
+  id           String   @id @default(cuid())
+  fanId        String   @unique
+  fan          Fan      @relation(fields: [fanId], references: [id], onDelete: Cascade)
+  address      String
+  label        String?
+  connectedAt  DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model MintJob {
+  id          String   @id @default(cuid())
+  vaultAssetId String
+  vaultAsset  VaultAsset @relation(fields: [vaultAssetId], references: [id], onDelete: Cascade)
+  fanId       String
+  fan         Fan      @relation(fields: [fanId], references: [id], onDelete: Cascade)
+  ownershipId String?
+  custodyTier CustodyTier
+  walletAddress String?
+  status      MintJobStatus @default(PENDING)
+  chainAddress String?
+  txSignature String?
+  error       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  @@index([fanId])
+  @@index([status])
+}
+enum MintJobStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
 }

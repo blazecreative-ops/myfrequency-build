@@ -5,18 +5,21 @@
 // Run with: bun run db:seed  (script added to package.json)
 
 import { PrismaClient } from "@prisma/client";
+import { hashPassword, DEMO_PASSWORD } from "../src/lib/password";
 
 const db = new PrismaClient();
 
 async function main() {
+  const hashedPassword = await hashPassword(DEMO_PASSWORD);
+
   // ── Artist account ─────────────────────────────────────────────────
   const artistUser = await db.user.upsert({
     where: { email: "selah@myfrequency.app" },
-    update: {},
+    update: { password: hashedPassword },
     create: {
       email: "selah@myfrequency.app",
       name: "Selah Royale",
-      password: "demo", // MVP only
+      password: hashedPassword,
       role: "ARTIST",
     },
   });
@@ -150,11 +153,11 @@ async function main() {
   // ── Demo fan account ──────────────────────────────────────────────
   const fanUser = await db.user.upsert({
     where: { email: "fan@myfrequency.app" },
-    update: {},
+    update: { password: hashedPassword },
     create: {
       email: "fan@myfrequency.app",
       name: "Demo Fan",
-      password: "demo",
+      password: hashedPassword,
       role: "FAN",
     },
   });
@@ -212,7 +215,7 @@ async function main() {
         data: {
           email: s.email,
           name: s.name,
-          password: "demo",
+          password: null,
           role: "FAN",
         },
       });

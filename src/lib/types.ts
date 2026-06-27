@@ -26,6 +26,7 @@ export type MediaItemDTO = {
   id: string;
   type: "AUDIO" | "VIDEO" | "IMAGE";
   title: string;
+  url: string | null;
   unlockFrom: string;
   ordinal: number;
 };

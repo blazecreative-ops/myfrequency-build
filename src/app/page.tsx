@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { Storefront } from "@/components/storefront";
 import { ArtistDashboard } from "@/components/artist-dashboard";
 import { FanLibrary } from "@/components/fan-library";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 type View = "store" | "dashboard" | "library";
 
@@ -13,9 +14,11 @@ export default function Home() {
 
   return (
     <AppShell view={view} onView={setView}>
-      {view === "store" && <Storefront />}
-      {view === "dashboard" && <ArtistDashboard />}
-      {view === "library" && <FanLibrary />}
+      <ErrorBoundary>
+        {view === "store" && <Storefront />}
+        {view === "dashboard" && <ArtistDashboard />}
+        {view === "library" && <FanLibrary />}
+      </ErrorBoundary>
     </AppShell>
   );
 }

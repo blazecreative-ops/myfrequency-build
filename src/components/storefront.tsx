@@ -248,7 +248,7 @@ function ReleaseDetail({ slug, onBack }: { slug: string; onBack: () => void }) {
       {/* ── Meta ─────────────────────────────────────────── */}
       <section className="grid grid-cols-1 md:grid-cols-[1.4fr_1fr] gap-10 pt-11 pb-3 items-end">
         <div>
-          <div className="flex items-center gap-3 mb-2.5">
+          <div className="flex items-center gap-3 mb-2.5 flex-wrap">
             <p className="font-mono-ui text-[13px] tracking-[0.22em] uppercase text-gold">
               {release.artist.stageName}
             </p>

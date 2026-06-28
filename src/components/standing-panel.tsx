@@ -48,25 +48,27 @@ export function StandingPanel({
             }}
           />
         </div>
-        <div className="flex justify-between mt-3">
+        <div className="flex justify-between mt-3 gap-1">
           {TIERS.map((t, i) => {
             const isCur = i === curIdx;
             const isOn = i < curIdx;
             return (
               <div
                 key={t.n}
-                className="flex flex-col flex-1 last:items-end"
+                className="flex flex-col flex-1 min-w-0 last:items-end first:items-start"
                 style={i > 0 && i < TIERS.length - 1 ? { alignItems: "center" } : undefined}
               >
                 <span
-                  className={`font-mono-ui text-[11px] tracking-[0.1em] uppercase transition-colors ${
+                  className={`font-mono-ui text-[9px] sm:text-[11px] tracking-[0.08em] uppercase transition-colors whitespace-nowrap ${
                     isCur ? "text-bone" : isOn ? "text-gold" : "text-faint"
                   }`}
                 >
                   {isCur && <span className="text-gold text-[8px] mr-1.5 align-middle">●</span>}
                   {t.n}
                 </span>
-                <span className="font-mono-ui text-[10px] text-faint mt-0.5">∿ {t.min}</span>
+                <span className="font-mono-ui text-[8px] sm:text-[10px] text-faint mt-0.5 whitespace-nowrap">
+                  ∿ {t.min}
+                </span>
               </div>
             );
           })}

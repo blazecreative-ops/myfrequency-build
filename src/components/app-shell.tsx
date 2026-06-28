@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { BrandMark } from "@/components/brand-mark";
 import { AuthModal } from "@/components/auth-modal";
+import { NotificationBell } from "@/components/notification-bell";
 
 type View = "store" | "dashboard" | "library";
 
@@ -67,6 +68,7 @@ export function AppShell({
               <span className="font-mono-ui text-[11px] text-faint">…</span>
             ) : session?.user ? (
               <>
+                {isFan && <NotificationBell />}
                 <span className="font-mono-ui text-[11px] tracking-[0.1em] uppercase text-faint hidden sm:inline">
                   {isArtist ? "artist" : "fan"}
                 </span>

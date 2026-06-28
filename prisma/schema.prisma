@@ -38,6 +38,8 @@ model Artist {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   stageName   String
   bio         String?
+  profileImageUrl String?
+  onboardingComplete Boolean @default(false)
   payoutSplit Int      @default(90) // percent the artist keeps per sale
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -48,6 +50,9 @@ model Artist {
   subscribers Subscription[]
   premieres   PremiereEvent[]
   vaultAssets VaultAsset[]
+  followers   Follow[]
+  posts       Post[]
+  notifications Notification[]
 }
 
 // ── Fan profile ─────────────────────────────────────────────────────────
@@ -66,6 +71,8 @@ model Fan {
   vaultOwnerships VaultOwnership[]
   walletLink      WalletLink?
   mintJobs        MintJob[]
+  follows         Follow[]
+  notifications   Notification[]
 }
 
 // ── The owned fan relationship ──────────────────────────────────────────
@@ -226,10 +233,10 @@ model Order {
   fanId       String?
   fan         Fan?        @relation(fields: [fanId], references: [id])
   artistId    String
-  releaseId   String
-  release     Release     @relation(fields: [releaseId], references: [id])
-  editionId   String
-  edition     Edition     @relation(fields: [editionId], references: [id])
+  releaseId   String?
+  release     Release?    @relation(fields: [releaseId], references: [id])
+  editionId   String?
+  edition     Edition?    @relation(fields: [editionId], references: [id])
   fanLinkId   String?
   fanLink     FanArtistLink? @relation(fields: [fanLinkId], references: [id])
   amountCents Int         // what the fan actually paid
@@ -442,4 +449,55 @@ enum MintJobStatus {
   PROCESSING
   SUCCEEDED
   FAILED
+}
+
+// ── Follows — free follow, no purchase required ──────────────────────
+model Follow {
+  id        String   @id @default(cuid())
+  fanId     String
+  artistId  String
+  fan       Fan      @relation(fields: [fanId], references: [id], onDelete: Cascade)
+  artist    Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  @@unique([fanId, artistId])
+  @@index([fanId])
+  @@index([artistId])
+}
+
+// ── Posts — artist updates visible to followers ──────────────────────
+model Post {
+  id        String   @id @default(cuid())
+  artistId  String
+  artist    Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  content   String
+  imageUrl  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([artistId, createdAt])
+}
+
+// ── Notifications — email + in-app alerts ────────────────────────────
+model Notification {
+  id        String   @id @default(cuid())
+  fanId     String
+  fan       Fan      @relation(fields: [fanId], references: [id], onDelete: Cascade)
+  artistId  String
+  artist    Artist   @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  postId    String?
+  releaseId String?
+  premiereId String?
+  title     String
+  preview   String?
+  read      Boolean  @default(false)
+  emailed   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  @@index([fanId, read, createdAt])
+  @@index([artistId, createdAt])
+}
+enum NotificationType {
+  NEW_POST
+  NEW_RELEASE
+  PREMIERE_SCHEDULED
+  VAULT_DROP
 }

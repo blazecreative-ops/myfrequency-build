@@ -7,6 +7,11 @@ import { StandingPanel } from "@/components/standing-panel";
 import { PremiereRoom } from "@/components/premiere-room";
 import { VaultSection } from "@/components/vault-section";
 import { ReleaseBrowse } from "@/components/release-browse";
+import { ArtistBrowse } from "@/components/artist-browse";
+import { ArtistProfile } from "@/components/artist-profile";
+import { ActivityFeed } from "@/components/activity-feed";
+import { FollowButton } from "@/components/follow-button";
+import { TipButton } from "@/components/tip-button";
 import type {
   ReleaseDTO,
   OwnershipDTO,
@@ -25,18 +30,41 @@ function rankOf(slug: string): number {
 }
 
 export function Storefront() {
-  // null = browse view, string = detail view for that slug
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  const [view, setView] = useState<"releases" | "artists" | { type: "artist-profile"; artistId: string } | { type: "detail"; slug: string }>("releases");
 
-  if (!selectedSlug) {
-    return <ReleaseBrowse onOpenRelease={setSelectedSlug} />;
+  if (view === "artists") {
+    return (
+      <ArtistBrowse
+        onOpenArtist={(artistId) => setView({ type: "artist-profile", artistId })}
+        onBackToReleases={() => setView("releases")}
+      />
+    );
   }
 
+  if (typeof view === "object" && view.type === "artist-profile") {
+    return (
+      <ArtistProfile
+        artistId={view.artistId}
+        onOpenRelease={(slug) => setView({ type: "detail", slug })}
+        onBack={() => setView("artists")}
+      />
+    );
+  }
+
+  if (typeof view === "object" && view.type === "detail") {
+    return <ReleaseDetail slug={view.slug} onBack={() => setView("releases")} />;
+  }
+
+  // Default: browse releases with toggle
   return (
-    <ReleaseDetail
-      slug={selectedSlug}
-      onBack={() => setSelectedSlug(null)}
-    />
+    <div>
+      <div className="max-w-[1080px] mx-auto px-6 pt-8 flex gap-1.5">
+        <button onClick={() => setView("releases")} className={`font-mono-ui text-[11px] tracking-[0.14em] uppercase border rounded-[4px] px-3.5 py-2 transition-all ${view === "releases" ? "text-[var(--base)] bg-[var(--bone)] border-[var(--bone)]" : "text-dim border-line hover:text-bone"}`}>Releases</button>
+        <button onClick={() => setView("artists")} className={`font-mono-ui text-[11px] tracking-[0.14em] uppercase border rounded-[4px] px-3.5 py-2 transition-all ${view === "artists" ? "text-[var(--base)] bg-[var(--bone)] border-[var(--bone)]" : "text-dim border-line hover:text-bone"}`}>Artists</button>
+      </div>
+      <ReleaseBrowse onOpenRelease={(slug) => setView({ type: "detail", slug })} />
+      <ActivityFeed />
+    </div>
   );
 }
 
@@ -112,7 +140,7 @@ function ReleaseDetail({ slug, onBack }: { slug: string; onBack: () => void }) {
     if (!release || !edition) return;
     setCheckingOut(true);
     try {
-      const res = await fetch("/api/checkout", {
+      const res = await fetch("/api/checkout/stripe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -122,16 +150,21 @@ function ReleaseDetail({ slug, onBack }: { slug: string; onBack: () => void }) {
           email: emailInput || undefined,
         }),
       });
-      const data: CheckoutResult = await res.json();
+      const data = await res.json();
       if (!res.ok || !data.ok) {
         toast({
           title: "Checkout failed",
-          description: "Something went wrong. Try again.",
+          description: data.error ?? "Something went wrong. Try again.",
           variant: "destructive",
         });
         return;
       }
-      // Refresh ownership + release (claimed count for limited editions)
+      // If Stripe is configured, redirect to Stripe Checkout
+      if (data.stripe && data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+        return;
+      }
+      // Mock checkout — handle immediately
       const fresh = await fetch(`/api/releases/${release.slug}`).then((r) => r.json());
       setRelease(fresh.release);
       setOwnership(fresh.ownership);
@@ -215,9 +248,13 @@ function ReleaseDetail({ slug, onBack }: { slug: string; onBack: () => void }) {
       {/* ── Meta ─────────────────────────────────────────── */}
       <section className="grid grid-cols-1 md:grid-cols-[1.4fr_1fr] gap-10 pt-11 pb-3 items-end">
         <div>
-          <p className="font-mono-ui text-[13px] tracking-[0.22em] uppercase text-gold mb-2.5">
-            {release.artist.stageName}
-          </p>
+          <div className="flex items-center gap-3 mb-2.5">
+            <p className="font-mono-ui text-[13px] tracking-[0.22em] uppercase text-gold">
+              {release.artist.stageName}
+            </p>
+            <FollowButton artistId={release.artist.id} artistName={release.artist.stageName} />
+            <TipButton artistId={release.artist.id} artistName={release.artist.stageName} />
+          </div>
           <h1 className="font-display text-[clamp(48px,9vw,92px)] leading-[0.9] uppercase tracking-[0.01em]">
             {release.title}
           </h1>

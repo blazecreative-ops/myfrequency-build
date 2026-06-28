@@ -6,6 +6,8 @@ import { money } from "@/lib/format";
 import { CoverArtModal } from "@/components/cover-art-modal";
 import { MediaModal } from "@/components/media-modal";
 import { ReleasePublisherModal } from "@/components/release-publisher-modal";
+import { PostComposer } from "@/components/post-composer";
+import { ArtistOnboardingModal } from "@/components/artist-onboarding-modal";
 
 export function ArtistDashboard() {
   const [earnings, setEarnings] = useState<EarningsResponse | null>(null);
@@ -15,17 +17,20 @@ export function ArtistDashboard() {
   const [coverArtOpen, setCoverArtOpen] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
   const [publisherOpen, setPublisherOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
 
   useEffect(() => {
     Promise.all([
       fetch("/api/artist/earnings").then((r) => r.json()),
       fetch("/api/artist/fans").then((r) => r.json()),
       fetch("/api/artist/releases").then((r) => r.json()),
+      fetch("/api/artist/profile").then((r) => r.json()),
     ])
-      .then(([e, f, r]) => {
+      .then(([e, f, r, p]) => {
         setEarnings(e);
         setFans(f.fans ?? []);
         setReleases(r.releases ?? []);
+        if (p.artist && !p.artist.onboardingComplete) setOnboardingOpen(true);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -50,6 +55,7 @@ export function ArtistDashboard() {
 
   return (
     <div className="max-w-[1080px] mx-auto px-6 py-12">
+      {onboardingOpen && <ArtistOnboardingModal onClose={() => setOnboardingOpen(false)} />}
       {coverArtOpen && <CoverArtModal onClose={() => setCoverArtOpen(false)} />}
       {mediaOpen && <MediaModal onClose={() => setMediaOpen(false)} />}
       {publisherOpen && (
@@ -149,6 +155,11 @@ export function ArtistDashboard() {
             </div>
           ))}
         </div>
+      </div>
+
+      {/* ── Post composer ─────────────────────────────────── */}
+      <div className="mb-10">
+        <PostComposer />
       </div>
 
       {/* ── Summary cards ──────────────────────────────────── */}
